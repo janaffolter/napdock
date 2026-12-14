@@ -10,6 +10,7 @@ import uvicorn
 from .config import Settings
 from .logs import setup_logging
 from .main import build_app
+from .privileges import drop_privileges
 
 
 def legacy_env_names(env: Mapping[str, str]) -> list[str]:
@@ -20,6 +21,7 @@ def legacy_env_names(env: Mapping[str, str]) -> list[str]:
 def main() -> None:
     settings = Settings.from_env()
     setup_logging(settings.log_level)
+    drop_privileges()  # container starts as root only to learn the Docker socket's group
     legacy = legacy_env_names(os.environ)
     if legacy:
         logging.getLogger(__name__).warning(

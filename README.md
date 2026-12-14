@@ -57,10 +57,6 @@ You need Git, Docker Engine and the Docker Compose plugin (v2).
 ### 2. Build and run
 
 ```bash
-# Linux: lets the non-root container user reach the Docker socket
-export DOCKER_GID=$(stat -c '%g' /var/run/docker.sock)
-# Docker Desktop (macOS / Windows): export DOCKER_GID=0
-
 docker compose up -d --build
 ```
 
@@ -68,7 +64,7 @@ Then open <http://127.0.0.1:8080>.
 
 The page's logo and favicon are `assets/napdock-emblem.png`; the build copies that file into the image, so replace it and rebuild to change the logo.
 
-The Compose file builds the image from the `Dockerfile` (`python:3.12-slim`, non-root user, health check), starts Napdock, and also starts
+The Compose file builds the image from the `Dockerfile` (`python:3.12-slim`, unprivileged runtime user, health check), starts Napdock, and also starts
 `napdock-demo-web`, a small nginx container you can use to try the **Auto-stop** checkbox.
 Napdock is published on `127.0.0.1` only; see [Security notes](#security-notes) before changing that.
 
@@ -79,8 +75,8 @@ Add `--no-cache` to force a full rebuild.
 You can also build the image by hand, for several architectures if you wish:
 
 ```bash
-docker build -t napdock:0.4.1 .
-docker buildx build --platform linux/amd64,linux/arm64 -t napdock:0.4.1 .
+docker build -t napdock:0.4.2 .
+docker buildx build --platform linux/amd64,linux/arm64 -t napdock:0.4.2 .
 ```
 
 ### Or use the ready-made image from GHCR
@@ -96,8 +92,8 @@ docker run -d --name napdock --restart unless-stopped \
   -p 127.0.0.1:8080:8080 \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -v napdock-data:/data \
-  --group-add "$(stat -c '%g' /var/run/docker.sock)" \
-  --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
+  --read-only --tmpfs /tmp --cap-drop ALL --cap-add SETUID --cap-add SETGID \
+  --security-opt no-new-privileges:true \
   --label napdock.protect=true \
   ghcr.io/janaffolter/napdock:latest
 ```
@@ -220,7 +216,7 @@ Napdock is deliberately simple. Know what you accept before you run it:
 * **The raw `docker.sock` is mounted.** Access to it is root-equivalent on the host.
 * **Plain HTTP.** Nothing is encrypted.
 * **Local only by default.** Compose publishes `127.0.0.1:8080:8080`. Publishing it on a LAN address is your explicit choice and is **unsafe without authentication**.
-* Built-in protections: localhost-only binding, POST-only changes that need the `X-Napdock` header, a strict Content-Security-Policy, a non-root container with a read-only root filesystem and all capabilities dropped, and a typed-name confirmation for deletions (protection against accidents, not against a malicious caller).
+* Built-in protections: localhost-only binding, POST-only changes that need the `X-Napdock` header, a strict Content-Security-Policy, a container that runs as an unprivileged user (it starts as root only for a moment, with just the two capabilities needed to join the Docker socket's group and switch user) with a read-only root filesystem and all other capabilities dropped, and a typed-name confirmation for deletions (protection against accidents, not against a malicious caller).
 * Not covered: DNS rebinding against the localhost port, and malicious software already running on your machine.
 
 ## Development
@@ -256,8 +252,9 @@ Otherwise the push fails with `denied: permission_denied`. Packages first pushed
 
 ## Troubleshooting
 
-* **"Cannot talk to Docker ... Permission denied":** the container user cannot read the socket. Set `DOCKER_GID` to the socket's group
-  (`stat -c '%g' /var/run/docker.sock`) and run `docker compose up -d` again. On Docker Desktop use `DOCKER_GID=0`, or uncomment `user: "0:0"` in `docker-compose.yml`.
+* **"Cannot talk to Docker ... Permission denied":** Napdock reads the group of `/var/run/docker.sock` by itself at start-up, so nothing needs configuring.
+  If you still see this, the container was probably started without the `SETUID`/`SETGID` capabilities (see `cap_add` in `docker-compose.yml`) or the socket is not mounted
+  at `/var/run/docker.sock`. Check with `docker logs napdock --tail 30`. (Versions before 0.4.2 needed `DOCKER_GID`; a leftover `.env` with it is harmless.)
 * **Nothing is ever stopped:** dry run is on (the default). Check `docker logs napdock`, then turn it off on the settings page.
 * **Napdock shows an enabled Stop button for itself:** it could not recognise its own container. Set `NAPDOCK_SELF_ID` to the container name.
 * **No "Open" link:** the container is not running or publishes no web port. Publish a port or set the `napdock.url` label.

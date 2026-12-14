@@ -3,7 +3,7 @@ services:
     build: .
     # Built from this folder by default. To run the published image instead:
     #   NAPDOCK_IMAGE=ghcr.io/janaffolter/napdock:latest docker compose up -d --no-build --pull always napdock
-    image: ${NAPDOCK_IMAGE:-napdock:0.4.1}
+    image: ${NAPDOCK_IMAGE:-napdock:0.4.2}
     container_name: napdock
     restart: unless-stopped
     ports:
@@ -12,12 +12,12 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock   # root-equivalent access to the host: see README
       - napdock-data:/data
-    # The image runs as a non-root user; this gives it access to the socket.
-    # Linux:          DOCKER_GID=$(stat -c '%g' /var/run/docker.sock)
-    # Docker Desktop: DOCKER_GID=0  (or uncomment `user: "0:0"` below)
-    group_add:
-      - "${DOCKER_GID:-999}"
-    # user: "0:0"
+    # The container starts as root only to learn which group owns the Docker socket (it differs per machine),
+    # joins that group and switches to the unprivileged "napdock" user. Nothing to configure.
+    # Capabilities: none except the two needed for that switch; they vanish with it.
+    cap_add:
+      - SETUID
+      - SETGID
     environment:
       NAPDOCK_DRY_RUN: "${NAPDOCK_DRY_RUN:-true}"     # true = only log what would be stopped
       NAPDOCK_LEARNING: "${NAPDOCK_LEARNING:-true}"

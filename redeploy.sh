@@ -6,9 +6,6 @@ cd "$(dirname "$0")"
 
 chmod -R u+rwX,go+rX .                        # files downloaded from a browser can be private (mode 600)
 
-# Group that owns the Docker socket (Linux). Docker Desktop has none, so fall back to 0.
-export DOCKER_GID="${DOCKER_GID:-$(stat -c '%g' /var/run/docker.sock 2>/dev/null || echo 0)}"
-
 # --- upgrading from the former name (Jadock): remove its containers, keep its data ---
 docker rm -f jadock jadock-demo-web >/dev/null 2>&1 || true
 docker network rm jadock_default >/dev/null 2>&1 || true
